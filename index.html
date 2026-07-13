@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🍽️ 今日点菜</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f5f0eb;
+    min-height: 100vh;
+    padding-bottom: 120px;
+  }
+  .header {
+    background: linear-gradient(135deg, #d4380d, #e87040);
+    color: #fff;
+    text-align: center;
+    padding: 28px 16px 22px;
+    border-radius: 0 0 24px 24px;
+    box-shadow: 0 4px 20px rgba(212, 56, 13, 0.3);
+  }
+  .header h1 { font-size: 24px; margin-bottom: 6px; }
+  .header p { font-size: 13px; opacity: 0.85; }
+
+  .menu-list { padding: 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+
+  .dish-card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    transition: all 0.2s;
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+    overflow: hidden;
+  }
+  .dish-card:active { transform: scale(0.98); }
+  .dish-card.selected {
+    border: 2px solid #d4380d;
+    background: #fff7f5;
+    box-shadow: 0 2px 12px rgba(212, 56, 13, 0.15);
+  }
+
+  .dish-emoji { font-size: 40px; flex-shrink: 0; width: 52px; text-align: center; }
+
+  .dish-info { flex: 1; min-width: 0; }
+  .dish-info .name { font-size: 16px; font-weight: 600; color: #333; margin-bottom: 3px; }
+  .dish-info .desc { font-size: 12px; color: #999; }
+  .dish-info .price-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+  .dish-info .price { font-size: 17px; font-weight: 700; color: #d4380d; }
+  .dish-info .unit { font-size: 11px; color: #aaa; }
+
+  .qty-ctl {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .qty-ctl button {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 2px solid #ddd;
+    background: #fff;
+    font-size: 18px;
+    line-height: 28px;
+    text-align: center;
+    cursor: pointer;
+    color: #666;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .qty-ctl button:active { background: #f0f0f0; }
+  .qty-ctl .minus { color: #999; }
+  .qty-ctl .plus { color: #d4380d; border-color: #d4380d; }
+  .qty-ctl .qty {
+    font-size: 16px; font-weight: 600; color: #333;
+    width: 24px; text-align: center; display: inline-block;
+  }
+  .qty-ctl .qty.zero { color: #ccc; }
+
+  .check-circle {
+    width: 22px; height: 22px;
+    border: 2px solid #ddd; border-radius: 50%;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+  .selected .check-circle {
+    background: #d4380d; border-color: #d4380d;
+  }
+  .check-circle::after {
+    content: '✓'; color: #fff; font-size: 13px; font-weight: 700;
+    opacity: 0; transform: scale(0);
+    transition: all 0.2s;
+  }
+  .selected .check-circle::after { opacity: 1; transform: scale(1); }
+
+  .bottom-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #fff;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+    box-shadow: 0 -2px 16px rgba(0,0,0,0.06);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .total-info .label { font-size: 12px; color: #999; }
+  .total-info .amount { font-size: 22px; font-weight: 700; color: #d4380d; }
+  .total-info .count { font-size: 12px; color: #999; margin-left: 6px; }
+
+  .submit-btn {
+    background: linear-gradient(135deg, #d4380d, #e87040);
+    color: #fff; border: none;
+    padding: 12px 32px; border-radius: 24px;
+    font-size: 16px; font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(212, 56, 13, 0.35);
+    transition: all 0.2s;
+  }
+  .submit-btn:active { transform: scale(0.95); opacity: 0.9; }
+  .submit-btn:disabled { background: #ccc; box-shadow: none; cursor: not-allowed; }
+
+  .summary-popup {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .summary-popup.show { opacity: 1; pointer-events: auto; }
+
+  .summary-card {
+    background: #fff; border-radius: 18px;
+    width: 88%; max-width: 360px; max-height: 80vh;
+    overflow-y: auto; padding: 24px 20px;
+  }
+  .summary-card h2 { text-align: center; margin-bottom: 16px; font-size: 20px; }
+  .summary-card .item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid #f0f0f0;
+    font-size: 15px;
+  }
+  .summary-card .item .q { color: #999; font-size: 13px; }
+  .summary-card .total-line {
+    display: flex; justify-content: space-between;
+    padding: 14px 0 8px; font-size: 18px; font-weight: 700;
+    color: #d4380d;
+  }
+  .summary-card .close-btn {
+    display: block; margin: 16px auto 0;
+    background: #d4380d; color: #fff; border: none;
+    padding: 10px 40px; border-radius: 20px;
+    font-size: 15px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🍽️ 今晚吃什么</h1>
+  <p>选好你想吃的菜，告诉大厨 👨‍🍳</p>
+</div>
+
+<div class="menu-list" id="menuList"></div>
+
+<div class="bottom-bar">
+  <div class="total-info">
+    <div class="label">合计</div>
+    <span class="amount" id="totalPrice">0</span><span class="count">元</span>
+    <span class="count" id="itemCount">共 0 道</span>
+  </div>
+  <button class="submit-btn" id="submitBtn" disabled>确认下单</button>
+</div>
+
+<div class="summary-popup" id="popup">
+  <div class="summary-card" id="popupCard"></div>
+</div>
+
+<script>
+const dishes = [
+  { emoji: '🦞', name: '麻辣小龙虾', desc: '香辣入味，虾肉弹嫩', price: 88 },
+  { emoji: '🐟', name: '清蒸鲈鱼',     desc: '鲜嫩爽滑，原汁原味', price: 68 },
+  { emoji: '🥩', name: '红烧肉',       desc: '肥而不腻，入口即化', price: 48 },
+  { emoji: '🍗', name: '宫保鸡丁',     desc: '花生酥脆，鸡肉嫩滑', price: 38 },
+  { emoji: '🥬', name: '蒜蓉空心菜',   desc: '清脆爽口，蒜香浓郁', price: 22 },
+  { emoji: '🦐', name: '蒜蓉粉丝虾',   desc: '蒜香扑鼻，虾肉鲜美', price: 78 },
+  { emoji: '🍖', name: '糖醋排骨',     desc: '酸甜可口，外酥里嫩', price: 52 },
+  { emoji: '🥟', name: '手工水饺',     desc: '皮薄馅大，鲜汁四溢', price: 32 },
+  { emoji: '🥒', name: '凉拌黄瓜',     desc: '酸辣开胃，清脆解腻', price: 16 },
+  { emoji: '🍲', name: '番茄牛腩汤',   desc: '浓郁酸甜，牛肉软烂', price: 58 },
+];
+
+const state = dishes.map(() => 0); // quantity per dish
+const menuList = document.getElementById('menuList');
+const totalPriceEl = document.getElementById('totalPrice');
+const itemCountEl = document.getElementById('itemCount');
+const submitBtn = document.getElementById('submitBtn');
+const popup = document.getElementById('popup');
+const popupCard = document.getElementById('popupCard');
+
+function render() {
+  menuList.innerHTML = dishes.map((d, i) => {
+    const sel = state[i] > 0 ? ' selected' : '';
+    return `
+      <div class="dish-card${sel}" data-idx="${i}">
+        <div class="dish-emoji">${d.emoji}</div>
+        <div class="dish-info">
+          <div class="name">${d.name}</div>
+          <div class="desc">${d.desc}</div>
+          <div class="price-row">
+            <span class="price">¥${d.price}</span>
+            <span class="unit">/份</span>
+          </div>
+        </div>
+        <div class="qty-ctl">
+          <button class="minus" data-idx="${i}" ${state[i] === 0 ? 'style="visibility:hidden"' : ''}>−</button>
+          <span class="qty${state[i] === 0 ? ' zero' : ''}">${state[i] || 0}</span>
+          <button class="plus" data-idx="${i}">+</button>
+        </div>
+        <div class="check-circle"></div>
+      </div>`;
+  }).join('');
+
+  // Re-bind events
+  document.querySelectorAll('.dish-card').forEach(card => {
+    card.addEventListener('click', function(e) {
+      if (e.target.closest('button')) return;
+      const i = +this.dataset.idx;
+      if (state[i] === 0) state[i] = 1;
+      else state[i] = 0;
+      render();
+    });
+  });
+
+  document.querySelectorAll('.plus').forEach(btn => {
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const i = +this.dataset.idx;
+      state[i]++;
+      render();
+    });
+  });
+
+  document.querySelectorAll('.minus').forEach(btn => {
+    btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const i = +this.dataset.idx;
+      if (state[i] > 0) state[i]--;
+      render();
+    });
+  });
+
+  updateTotal();
+}
+
+function updateTotal() {
+  let total = 0, count = 0;
+  state.forEach((qty, i) => {
+    if (qty > 0) { total += qty * dishes[i].price; count += qty; }
+  });
+  totalPriceEl.textContent = total;
+  itemCountEl.textContent = `共 ${count} 道`;
+  submitBtn.disabled = count === 0;
+}
+
+submitBtn.addEventListener('click', () => {
+  const items = [];
+  let total = 0, count = 0;
+  state.forEach((qty, i) => {
+    if (qty > 0) {
+      items.push({ ...dishes[i], qty });
+      total += qty * dishes[i].price;
+      count += qty;
+    }
+  });
+
+  popupCard.innerHTML = `
+    <h2>📋 下单清单</h2>
+    ${items.map(d => `
+      <div class="item">
+        <span>${d.emoji} ${d.name} <span class="q">x${d.qty}</span></span>
+        <span>¥${d.price * d.qty}</span>
+      </div>
+    `).join('')}
+    <div class="total-line">
+      <span>合计 ${count} 道</span>
+      <span>¥${total}</span>
+    </div>
+    <button class="close-btn" id="closePopup">关 闭</button>
+  `;
+  popup.classList.add('show');
+
+  document.getElementById('closePopup').addEventListener('click', () => {
+    popup.classList.remove('show');
+  });
+});
+
+popup.addEventListener('click', function(e) {
+  if (e.target === popup) popup.classList.remove('show');
+});
+
+render();
+</script>
+</body>
+</html>
